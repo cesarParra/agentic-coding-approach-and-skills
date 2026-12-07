@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-const { readFileSync } = require("node:fs");
+const { existsSync, readFileSync } = require("node:fs");
 
 const JEV_URL = "https://api.typesafe.ai/v1/systemone";
 const JEV_MODEL = "jev-1.13.0";
@@ -30,7 +30,7 @@ const TELLS = [
     fix: "delete it; keep only what a reader needs to act",
     ask: "tells where the content came from or how it was learned: a project, ticket, proof of concept, client engagement, or an episode from the past",
     yes: "'These notes come from the billing migration last spring', 'We learned this the hard way on a client project', 'after the first attempt failed', 'this guide grew out of a support ticket'.",
-    no: "Describes how the system behaves or what to do, with no origin story. A version number or a date the reader needs is not backstory.",
+    no: "Describes how the system behaves or what to do, with no origin story. A version number or a date the reader needs is not backstory. A decision, a rule, or a record of what was settled is not backstory, even when it names the session, project or person that settled it.",
   },
   {
     id: "commentary",
@@ -51,6 +51,14 @@ const TELLS = [
 ];
 
 const readInput = () => JSON.parse(readFileSync(0, "utf8"));
+
+const AGENT_NOTES_MARKER = "<!-- broom: agent-notes -->";
+const AGENT_NOTES_PATH = /(?:^|\/)(?:AGENTS|CLAUDE|PREP-NOTES)\.md$|\/specs\//i;
+
+function isAgentNotes(file, text) {
+  const marked = (s) => s.trimStart().startsWith(AGENT_NOTES_MARKER);
+  return AGENT_NOTES_PATH.test(file) || marked(text) || (existsSync(file) && marked(readFileSync(file, "utf8")));
+}
 
 function collect(value, out = []) {
   if (typeof value === "string") return out;
@@ -76,7 +84,7 @@ function proseOf(input) {
   const file = ti.file_path ?? "";
   if (!/\.(md|markdown)$/i.test(file) || /\/broom\/skills\/writing\/SKILL\.md$|\/\.claude\/projects\/[^/]+\/memory\//.test(file)) return null;
   const text = ti.content ?? ti.new_string ?? (ti.edits ?? []).map((e) => e.new_string).join("\n");
-  return { target: file.split("/").pop(), text };
+  return { target: file.split("/").pop(), text, agentNotes: isAgentNotes(file, text) };
 }
 
 function sentences(markdown) {
@@ -175,7 +183,7 @@ function report(target, found) {
 async function main() {
   const prose = proseOf(readInput());
   if (!prose || !prose.text.trim()) process.exit(0);
-  const { found } = await check(prose.text, process.env.TYPESAFE_API_KEY);
+  const { found } = await check(prose.text, prose.agentNotes ? undefined : process.env.TYPESAFE_API_KEY);
   if (!found.length) process.exit(0);
   process.stderr.write(report(prose.target, found));
   process.exit(2);
@@ -183,4 +191,4 @@ async function main() {
 
 if (require.main === module) main().catch(() => process.exit(0));
 
-module.exports = { sentences, mechanical, check, proseOf, TELLS, JEV_URL, JEV_MODEL };
+module.exports = { sentences, mechanical, check, proseOf, isAgentNotes, TELLS, JEV_URL, JEV_MODEL };

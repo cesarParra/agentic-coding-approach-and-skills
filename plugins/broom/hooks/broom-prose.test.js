@@ -26,6 +26,9 @@ const MUST_PASS = [
   "Keep the client Green while a ticket it hasn't prioritized sits unassigned.",
   "A few hours over the support cap is not a risk.",
   "Rate a client Green when the team adds support hours ahead of its conference.",
+  "Prepare every build before the session.",
+  "Cesar drives, and agent plans appear as excerpts from recorded sessions.",
+  "The team reviews a genuine unguided agent build in requirement 1.",
 ];
 
 test("sentences drops code and keeps prose from lists, headings and tables", () => {
@@ -57,6 +60,17 @@ test("Claude Docs payloads are read for their markdown", () => {
   assert.equal(prose.text, "One honest caveat about the setting.");
   assert.equal(proseOf({ tool_name: "Write", tool_input: { file_path: "a.js", content: "x" } }), null);
   assert.equal(proseOf({ tool_name: "Write", tool_input: { file_path: "/Users/x/.claude/projects/p/memory/note.md", content: "We learned this the hard way." } }), null);
+});
+
+test("agent notes skip the judge: by file name, under specs/, or by marker", () => {
+  const write = (file_path, content) => proseOf({ tool_name: "Write", tool_input: { file_path, content } }).agentNotes;
+  assert.equal(write("/r/PREP-NOTES.md", "x"), true);
+  assert.equal(write("/r/AGENTS.md", "x"), true);
+  assert.equal(write("/r/CLAUDE.md", "x"), true);
+  assert.equal(write("/r/specs/booking.md", "x"), true);
+  assert.equal(write("/r/notes.md", "<!-- broom: agent-notes -->\n# Notes"), true);
+  assert.equal(write("/r/README.md", "# Deploy the demo"), false);
+  assert.equal(write("/r/docs/guide.md", "Read the agent-notes marker docs."), false);
 });
 
 test("Jev flags each tell in a clean paragraph and passes clean prose", { skip: !KEY && "TYPESAFE_API_KEY is not set" }, async () => {
